@@ -1,0 +1,1 @@
+Camera is running by picamera2 that i cloned its repo! The camera runs on port 8000.
