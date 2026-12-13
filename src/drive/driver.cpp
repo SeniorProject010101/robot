@@ -1,5 +1,5 @@
 #include <rclcpp/rclcpp.hpp>
-#include <geometry_msgs/msg/twist.hpp>
+#include <geometry_msgs/msg/twist_stamped.hpp>
 #include <lgpio.h>
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <thread>
 #include "../configuration/config.hpp"
 
-using geometry_msgs::msg::Twist;
+using geometry_msgs::msg::TwistStamped;
 
 void pwm(const std::string& file, long value) {
   std::ofstream(std::string(config.PWM_CHIP_PATH) + "/" + file) << value;
@@ -28,8 +28,8 @@ public:
     setSteer(config.CENTER);
     pwm(pwm_channel + "enable", 1);
 
-    sub_ = create_subscription<Twist>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH,
-      [this](Twist::SharedPtr m) { onCmd(*m); });
+    sub_ = create_subscription<TwistStamped>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH,
+      [this](TwistStamped::SharedPtr m) { onCmd(*m); });
     timer_ = create_wall_timer(std::chrono::milliseconds(config.WATCHDOG_PERIOD_MS),
       [this] { watchdog(); });
     RCLCPP_INFO(get_logger(), "driver ready");
@@ -62,11 +62,13 @@ private:
     pwm(duty_cycle, pulse_us * 1000);
   }
 
-  void onCmd(const Twist& m) {
+  void onCmd(const TwistStamped& m) {
     last_ = now();
-    double v = m.linear.x;
-    double vs = std::abs(v) > config.MIN_SPEED_FOR_STEERING ? v : config.REF_V;
-    double deg = std::atan(config.WHEELBASE * m.angular.z / vs) * 180 / M_PI;
+    double v = m.twist.linear.x;
+    double steering_rate = m.twist.angular.z;
+    if (v < 0) steering_rate = -steering_rate;
+    double deg =
+      steering_rate / config.TWIST_TURN_RATE_AT_FULL_LOCK * config.TWIST_MAX_STEERING_ANGLE_DEG;
     setDrive(std::clamp(v / config.MAX_SPEED, -1.0, 1.0));
     setSteer(config.CENTER - std::clamp(deg, -config.MAX_TURN, config.MAX_TURN));
   }

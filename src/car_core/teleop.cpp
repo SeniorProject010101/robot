@@ -1,5 +1,5 @@
 #include <rclcpp/rclcpp.hpp>
-#include <geometry_msgs/msg/twist.hpp>
+#include <geometry_msgs/msg/twist_stamped.hpp>
 #include <termios.h>
 #include <unistd.h>
 #include <sys/select.h>
@@ -9,7 +9,7 @@
 #include <cstdio>
 #include "../configuration/config.hpp"
 
-using geometry_msgs::msg::Twist;
+using geometry_msgs::msg::TwistStamped;
 using Clock = std::chrono::steady_clock;
 
 int readKey() {                           // waits up to 50 ms
@@ -23,7 +23,7 @@ int readKey() {                           // waits up to 50 ms
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   auto node = rclcpp::Node::make_shared("teleop");
-  auto pub = node->create_publisher<Twist>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH);
+  auto pub = node->create_publisher<TwistStamped>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH);
 
   termios old, raw;                       // read keys without Enter
   tcgetattr(0, &old); raw = old;
@@ -55,18 +55,21 @@ int main(int argc, char** argv) {
     if (idle > (repeating ? 0.15 : 0.7)) held = 0;
 
     double v = (held == 'w' ? 1 : held == 's' ? -1 : 0) * speed * config.MAX_SPEED;
-    double vs = std::abs(v) > config.MIN_SPEED_FOR_STEERING ? v : config.REF_V;
+    double steering_rate =
+      steer / config.TWIST_MAX_STEERING_ANGLE_DEG * config.TWIST_TURN_RATE_AT_FULL_LOCK;
+    if (v < 0) steering_rate = -steering_rate;
 
-    Twist m;
-    m.linear.x = v;
-    m.angular.z = vs * std::tan(steer * M_PI / 180) / config.WHEELBASE;
+    TwistStamped m;
+    m.header.stamp = node->now();
+    m.twist.linear.x = v;
+    m.twist.angular.z = steering_rate;
     pub->publish(m);
 
     printf("\r drive=%c steer=%+3.0f speed=%3.0f%%  ", held ? held : '-', steer, speed * 100);
     fflush(stdout);
   }
 
-  pub->publish(Twist());                  // stop
+  pub->publish(TwistStamped());           // stop
   tcsetattr(0, TCSANOW, &old);
   rclcpp::shutdown();
 }

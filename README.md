@@ -8,12 +8,14 @@ Build it with Docker:
 ./docker.sh build
 ```
 
-Run the driver:
+Build and run the driver and rosbridge:
 
 ```bash
 ./runServer.sh
 ```
 
+`runServer.sh` builds the image, starts rosbridge on port 9090, builds the ROS package,
+and runs the driver. Set the mobile app's robot address to `ws://<pi-ip>:9090`.
 `runServer.sh` is non-interactive so it can be used as a systemd service.
 
 Run it:

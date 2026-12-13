@@ -30,6 +30,9 @@ struct Config {
   double MAX_SPEED;
   double REF_V;
   double MIN_SPEED_FOR_STEERING;
+
+  double TWIST_MAX_STEERING_ANGLE_DEG;
+  double TWIST_TURN_RATE_AT_FULL_LOCK;
 };
 
 extern const Config config;

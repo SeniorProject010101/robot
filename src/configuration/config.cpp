@@ -25,4 +25,6 @@ const Config config{
     0.5, // this is the speed we could lower or higher ;-)
     0.1,
     0.01,
+    45.0,
+    0.3,
 };

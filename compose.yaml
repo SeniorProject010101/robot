@@ -10,3 +10,14 @@ services:
       - .:/robot
     stdin_open: true
     tty: true
+  rosbridge:
+    image: robot-ros:jazzy
+    container_name: robot-rosbridge
+    network_mode: host
+    depends_on:
+      - ros
+    command:
+      - bash
+      - -lc
+      - source /opt/ros/jazzy/setup.bash && ros2 launch rosbridge_server rosbridge_websocket_launch.xml
+    restart: unless-stopped
