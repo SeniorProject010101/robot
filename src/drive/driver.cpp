@@ -1,5 +1,6 @@
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
+#include <std_srvs/srv/trigger.hpp>
 #include <lgpio.h>
 #include <algorithm>
 #include <cmath>
@@ -8,8 +9,9 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include "../configuration/config.hpp"
+#include "../configuration/steering.hpp"
 
+using Trigger = std_srvs::srv::Trigger;
 using geometry_msgs::msg::TwistStamped;
 
 void pwm(const std::string& file, long value) {
@@ -39,14 +41,29 @@ public:
       pwm(channel_ + "enable", 0);
     }
     pwm(channel_ + "period", config.STEER_PWM_PERIOD_NS);
-    setSteer(config.CENTER);
+    setSteer(center_.value());
     pwm(channel_ + "enable", 1);
 
     sub_ = create_subscription<TwistStamped>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH,
       [this](TwistStamped::SharedPtr m) { onCmd(*m); });
     timer_ = create_wall_timer(std::chrono::milliseconds(config.WATCHDOG_PERIOD_MS),
       [this] { watchdog(); });
-    RCLCPP_INFO(get_logger(), "driver ready");
+    calibrate_ = create_service<Trigger>("~/set_center",
+      [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) {
+        if (drive_ != 0) {
+          response->message = "Stop driving before calibrating";
+          return;
+        }
+        try {
+          center_.save(steer_);
+          response->success = true;
+          response->message = "Center saved on Pi";
+          RCLCPP_INFO(get_logger(), "Saved steering center %.2f", center_.value());
+        } catch (const std::exception& error) {
+          response->message = error.what();
+        }
+      });
+    RCLCPP_INFO(get_logger(), "driver ready, steering center %.2f", center_.value());
   }
 
   ~Driver() override {
@@ -88,16 +105,18 @@ private:
     double deg =
       steering_rate / config.TWIST_TURN_RATE_AT_FULL_LOCK * config.TWIST_MAX_STEERING_ANGLE_DEG;
     setDrive(std::clamp(v / config.MAX_SPEED, -1.0, 1.0));
-    setSteer(config.CENTER - std::clamp(deg, -config.MAX_TURN, config.MAX_TURN));
+    setSteer(center_.value() - std::clamp(deg, -config.MAX_TURN, config.MAX_TURN));
   }
 
   void watchdog() {
     if ((now() - last_).seconds() > config.WATCHDOG_TIMEOUT_SECONDS) setDrive(0);
   }
 
+  SteeringCenter center_{"/var/lib/robot/steering-center"};
+  rclcpp::Service<Trigger>::SharedPtr calibrate_;
   const std::string channel_ = "pwm" + std::to_string(config.STEER_PWM_CHANNEL) + "/";
   int h_;
-  double drive_ = -9, steer_ = -9;
+  double drive_ = 0, steer_ = -9;
   rclcpp::Time last_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<TwistStamped>::SharedPtr sub_;
   rclcpp::TimerBase::SharedPtr timer_;

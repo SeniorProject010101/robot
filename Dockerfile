@@ -4,7 +4,7 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     g++ cmake make python3-colcon-common-extensions python3-websocket \
     ros-jazzy-ament-cmake ros-jazzy-rclcpp ros-jazzy-geometry-msgs \
-    ros-jazzy-rosbridge-suite liblgpio-dev \
+    ros-jazzy-std-srvs ros-jazzy-rosbridge-suite liblgpio-dev \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /robot

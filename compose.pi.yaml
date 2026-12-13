@@ -3,3 +3,8 @@ services:
     # The steering servo needs writable PWM sysfs, in addition to GPIO.
     privileged: true
     command: null
+    volumes:
+      - steering:/var/lib/robot
+
+volumes:
+  steering:
