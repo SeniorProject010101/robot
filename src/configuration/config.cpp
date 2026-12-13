@@ -19,7 +19,7 @@ const Config config{
     100.0,
     100,
     0.5,
-    60.0,
+    78.0, // CENTER: wheels straight at the previous center + 18 degrees
     35.0,
     0.14,
     0.5, // this is the speeaaaasd we could lower or higher ;-)
