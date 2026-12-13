@@ -7,13 +7,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include "../configuration/config.hpp"
 
 using geometry_msgs::msg::Twist;
 using Clock = std::chrono::steady_clock;
-
-const double MAX_SPEED = 0.5;  // same in driver.cpp
-const double WHEELBASE = 0.14;
-const double REF_V = 0.1;
 
 int readKey() {                           // waits up to 50 ms
   fd_set f; FD_ZERO(&f); FD_SET(0, &f);
@@ -26,7 +23,7 @@ int readKey() {                           // waits up to 50 ms
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   auto node = rclcpp::Node::make_shared("teleop");
-  auto pub = node->create_publisher<Twist>("cmd_vel", 10);
+  auto pub = node->create_publisher<Twist>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH);
 
   termios old, raw;                       // read keys without Enter
   tcgetattr(0, &old); raw = old;
@@ -57,12 +54,12 @@ int main(int argc, char** argv) {
     double idle = std::chrono::duration<double>(t - last).count();
     if (idle > (repeating ? 0.15 : 0.7)) held = 0;
 
-    double v = (held == 'w' ? 1 : held == 's' ? -1 : 0) * speed * MAX_SPEED;
-    double vs = std::abs(v) > 0.01 ? v : REF_V;
+    double v = (held == 'w' ? 1 : held == 's' ? -1 : 0) * speed * config.MAX_SPEED;
+    double vs = std::abs(v) > config.MIN_SPEED_FOR_STEERING ? v : config.REF_V;
 
     Twist m;
     m.linear.x = v;
-    m.angular.z = vs * std::tan(steer * M_PI / 180) / WHEELBASE;
+    m.angular.z = vs * std::tan(steer * M_PI / 180) / config.WHEELBASE;
     pub->publish(m);
 
     printf("\r drive=%c steer=%+3.0f speed=%3.0f%%  ", held ? held : '-', steer, speed * 100);

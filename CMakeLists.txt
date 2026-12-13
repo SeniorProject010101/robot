@@ -5,7 +5,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
-add_executable(driver src/car_core/driver.cpp)
+add_executable(driver src/drive/driver.cpp src/configuration/config.cpp)
 ament_target_dependencies(
   driver
   "rclcpp"
@@ -13,7 +13,7 @@ ament_target_dependencies(
 )
 target_link_libraries(driver lgpio)
 
-add_executable(teleop src/car_core/teleop.cpp)
+add_executable(teleop src/car_core/teleop.cpp src/configuration/config.cpp)
 ament_target_dependencies(
   teleop
   "rclcpp"
