@@ -7,7 +7,7 @@ compose() {
   docker compose --project-directory "$script_dir" -f compose.yaml -f compose.pi.yaml "$@"
 }
 
-compose up -d
+compose up -d --build
 compose exec -T ros pkill -f 'car_core/driver' || true
 compose exec -T ros bash -lc 'source /opt/ros/jazzy/setup.bash && colcon build --symlink-install'
 
