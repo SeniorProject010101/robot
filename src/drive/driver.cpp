@@ -3,7 +3,9 @@
 #include <lgpio.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include "../configuration/config.hpp"
@@ -11,22 +13,34 @@
 using geometry_msgs::msg::TwistStamped;
 
 void pwm(const std::string& file, long value) {
-  std::ofstream(std::string(config.PWM_CHIP_PATH) + "/" + file) << value;
+  const auto path = std::string(config.PWM_CHIP_PATH) + "/" + file;
+  std::ofstream output(path);
+  output << value;
+  output.close();
+  if (!output) throw std::runtime_error("Cannot write " + path);
+}
+
+int checkGpio(int result, const std::string& operation) {
+  if (result < 0) throw std::runtime_error(operation + ": " + lguErrorText(result));
+  return result;
 }
 
 class Driver : public rclcpp::Node {
 public:
   Driver() : Node(config.NODE_NAME) {
-    h_ = lgGpiochipOpen(config.GPIO_CHIP);
+    h_ = checkGpio(lgGpiochipOpen(config.GPIO_CHIP), "Open GPIO chip");
     for (int pin : {config.MOTOR_IN1_PIN, config.MOTOR_IN2_PIN, config.MOTOR_ENABLE_PIN})
-      lgGpioClaimOutput(h_, 0, pin, 0);
+      checkGpio(lgGpioClaimOutput(h_, 0, pin, 0), "Claim GPIO " + std::to_string(pin));
 
-    pwm("export", config.STEER_PWM_CHANNEL);
-    std::this_thread::sleep_for(std::chrono::milliseconds(config.STEER_PWM_STARTUP_DELAY_MS));
-    const std::string pwm_channel = "pwm" + std::to_string(config.STEER_PWM_CHANNEL) + "/";
-    pwm(pwm_channel + "period", config.STEER_PWM_PERIOD_NS);
+    if (!std::filesystem::exists(std::string(config.PWM_CHIP_PATH) + "/" + channel_)) {
+      pwm("export", config.STEER_PWM_CHANNEL);
+      std::this_thread::sleep_for(std::chrono::milliseconds(config.STEER_PWM_STARTUP_DELAY_MS));
+    } else {
+      pwm(channel_ + "enable", 0);
+    }
+    pwm(channel_ + "period", config.STEER_PWM_PERIOD_NS);
     setSteer(config.CENTER);
-    pwm(pwm_channel + "enable", 1);
+    pwm(channel_ + "enable", 1);
 
     sub_ = create_subscription<TwistStamped>(config.CMD_VEL_TOPIC, config.CMD_VEL_QUEUE_DEPTH,
       [this](TwistStamped::SharedPtr m) { onCmd(*m); });
@@ -36,8 +50,14 @@ public:
   }
 
   ~Driver() override {
-    setDrive(0);
-    pwm("pwm" + std::to_string(config.STEER_PWM_CHANNEL) + "/enable", 0);
+    lgGpioWrite(h_, config.MOTOR_IN1_PIN, 0);
+    lgGpioWrite(h_, config.MOTOR_IN2_PIN, 0);
+    lgTxPwm(h_, config.MOTOR_ENABLE_PIN, 0, 0, 0, 0);
+    try {
+      pwm(channel_ + "enable", 0);
+    } catch (const std::exception& error) {
+      RCLCPP_ERROR(get_logger(), "%s", error.what());
+    }
     lgGpiochipClose(h_);
   }
 
@@ -45,10 +65,10 @@ private:
   void setDrive(double s) {
     if (s == drive_) return;
     drive_ = s;
-    lgGpioWrite(h_, config.MOTOR_IN1_PIN, s < 0);
-    lgGpioWrite(h_, config.MOTOR_IN2_PIN, s > 0);
-    lgTxPwm(h_, config.MOTOR_ENABLE_PIN, config.DRIVE_PWM_FREQUENCY_HZ,
-      std::abs(s) * config.DRIVE_PWM_MAX_DUTY_PERCENT, 0, 0);
+    checkGpio(lgGpioWrite(h_, config.MOTOR_IN1_PIN, s < 0), "Motor IN1");
+    checkGpio(lgGpioWrite(h_, config.MOTOR_IN2_PIN, s > 0), "Motor IN2");
+    checkGpio(lgTxPwm(h_, config.MOTOR_ENABLE_PIN, config.DRIVE_PWM_FREQUENCY_HZ,
+      std::abs(s) * config.DRIVE_PWM_MAX_DUTY_PERCENT, 0, 0), "Motor PWM");
   }
 
   void setSteer(double deg) {
@@ -57,9 +77,7 @@ private:
     const double pulse_range = config.STEER_PWM_MAX_US - config.STEER_PWM_MIN_US;
     const long pulse_us = static_cast<long>(
       config.STEER_PWM_MIN_US + deg / config.STEER_PWM_ANGLE_RANGE_DEG * pulse_range);
-    const std::string duty_cycle =
-      "pwm" + std::to_string(config.STEER_PWM_CHANNEL) + "/duty_cycle";
-    pwm(duty_cycle, pulse_us * 1000);
+    pwm(channel_ + "duty_cycle", pulse_us * 1000);
   }
 
   void onCmd(const TwistStamped& m) {
@@ -77,6 +95,7 @@ private:
     if ((now() - last_).seconds() > config.WATCHDOG_TIMEOUT_SECONDS) setDrive(0);
   }
 
+  const std::string channel_ = "pwm" + std::to_string(config.STEER_PWM_CHANNEL) + "/";
   int h_;
   double drive_ = -9, steer_ = -9;
   rclcpp::Time last_{0, 0, RCL_ROS_TIME};
@@ -86,6 +105,12 @@ private:
 
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<Driver>());
+  try {
+    rclcpp::spin(std::make_shared<Driver>());
+  } catch (const std::exception& error) {
+    RCLCPP_FATAL(rclcpp::get_logger(config.NODE_NAME), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
   rclcpp::shutdown();
 }

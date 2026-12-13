@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
+set -euo pipefail
 cd "$(dirname "$0")"
-docker compose -f compose.yaml -f compose.pi.yaml exec -T ros pkill -INT -f 'car_core/driver' || true
+docker compose -f compose.yaml -f compose.pi.yaml down

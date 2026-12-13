@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-cd "$script_dir"
+cd "$(dirname "$0")"
+compose=(docker compose -f compose.yaml -f compose.pi.yaml)
 
-compose() {
-  docker compose --project-directory "$script_dir" -f compose.yaml -f compose.pi.yaml "$@"
-}
+docker compose version >/dev/null
+for device in /dev/gpiochip0 /sys/class/pwm/pwmchip0/export; do
+  if [[ ! -e "$device" ]]; then
+    echo "Missing $device. Check the Pi GPIO and PWM configuration." >&2
+    exit 1
+  fi
+done
 
-compose up -d --build
-compose exec -T ros pkill -f 'car_core/driver' || true
-compose exec -T ros bash -lc 'source /opt/ros/jazzy/setup.bash && colcon build --symlink-install'
+"${compose[@]}" build ros
+"${compose[@]}" up -d --force-recreate
+if ! "${compose[@]}" exec -T rosbridge python3 check_bridge.py; then
+  "${compose[@]}" logs --tail 50
+  "${compose[@]}" down
+  exit 1
+fi
 
-exec docker compose --project-directory "$script_dir" -f compose.yaml -f compose.pi.yaml \
-  exec -T ros bash -lc \
-  'source /opt/ros/jazzy/setup.bash && source /robot/install/setup.bash && exec ros2 run car_core driver'
+echo 'Driver ready. Use the Pi address on your phone’s Wi-Fi network:'
+ip -o -4 addr show scope global | awk '$2 !~ /^(docker|br-|veth)/ {split($4,a,"/"); print $2, "ws://" a[1] ":9090"}'
+echo 'Run ./stopServer.sh to stop.'

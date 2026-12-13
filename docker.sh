@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
+set -euo pipefail
 cd "$(dirname "$0")"
-docker compose up -d --build
-
-if [ "${1:-}" = "build" ]; then
-  docker compose exec ros bash build.sh
-else
-  docker compose exec ros bash
+docker compose build ros
+if [[ ${1:-} != build ]]; then
+  docker compose run --rm --no-deps ros bash
 fi
