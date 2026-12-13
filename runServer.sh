@@ -36,5 +36,8 @@ if ! "${compose[@]}" exec -T rosbridge python3 check_bridge.py; then
 fi
 
 echo 'Driver ready. Use the Pi address on your phone’s Wi-Fi network:'
+python3 "$(find ~/picamera2-examples -name mjpeg_server.py -print -quit)"
+
+echo "Camera is active and running too"
 ip -o -4 addr show scope global | awk '$2 !~ /^(docker|br-|veth)/ {split($4,a,"/"); print $2, "ws://" a[1] ":9090"}'
 echo 'Run ./stopServer.sh to stop.'
