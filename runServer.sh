@@ -11,11 +11,27 @@ for device in /dev/gpiochip0 /sys/class/pwm/pwmchip0/export; do
   fi
 done
 
+show_diagnostics() {
+  "${compose[@]}" ps -a || true
+  # A container being removed must not hide logs from the other services.
+  for id in $("${compose[@]}" ps -aq ros rosbridge); do
+    docker inspect --format '{{.Name}} {{.State.Status}} exit={{.State.ExitCode}} {{.State.Error}}' "$id" || continue
+    docker logs --tail 50 "$id" || continue
+  done
+}
+
 "${compose[@]}" build ros
-"${compose[@]}" up -d --force-recreate
+if ! "${compose[@]}" up -d --no-build; then
+  echo 'Compose startup failed. Checking container state.' >&2
+  show_diagnostics
+  exit 1
+fi
+
+echo 'Checking /driver through rosbridge...'
 if ! "${compose[@]}" exec -T rosbridge python3 check_bridge.py; then
-  "${compose[@]}" logs --tail 50
-  "${compose[@]}" down
+  echo 'Driver check failed. Stopping services and keeping logs.' >&2
+  show_diagnostics
+  "${compose[@]}" stop
   exit 1
 fi
 
