@@ -80,7 +80,7 @@ private:
   int h_;
   double drive_ = -9, steer_ = -9;
   rclcpp::Time last_{0, 0, RCL_ROS_TIME};
-  rclcpp::Subscription<Twist>::SharedPtr sub_;
+  rclcpp::Subscription<TwistStamped>::SharedPtr sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 
