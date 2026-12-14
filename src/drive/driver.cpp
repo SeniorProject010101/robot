@@ -1,3 +1,10 @@
+/**
+ * @file driver.cpp
+ * @brief ROS 2 vehicle driver and hardware control.
+ *
+ * Implements motor control, steering, velocity command
+ * processing, and watchdog-based stopping.
+ */
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -14,6 +21,14 @@
 using Trigger = std_srvs::srv::Trigger;
 using geometry_msgs::msg::TwistStamped;
 
+/**
+ * @brief Writes a value to a PWM sysfs attribute.
+ *
+ * @param file Attribute path relative to the PWM chip directory.
+ * @param value Numeric value to write.
+ *
+ * @throws std::runtime_error If the attribute cannot be written.
+ */
 void pwm(const std::string& file, long value) {
   const auto path = std::string(config.PWM_CHIP_PATH) + "/" + file;
   std::ofstream output(path);
@@ -21,14 +36,43 @@ void pwm(const std::string& file, long value) {
   output.close();
   if (!output) throw std::runtime_error("Cannot write " + path);
 }
-
+/**
+ * @brief Validates the result of an lgpio operation.
+ *
+ * @param result Return code from the GPIO operation.
+ * @param operation Human-readable description of the operation.
+ *
+ * @return The original result when the operation succeeds.
+ * @throws std::runtime_error If the result is negative.
+ */
 int checkGpio(int result, const std::string& operation) {
   if (result < 0) throw std::runtime_error(operation + ": " + lguErrorText(result));
   return result;
 }
 
+/**
+ * @brief ROS 2 node responsible for vehicle hardware control.
+ *
+ * Interfaces with the Raspberry Pi GPIO and hardware PWM
+ * controllers to operate the drive motor and steering servo.
+ *
+ * Subscribes to velocity commands, exposes a steering
+ * calibration service and monitors command timeouts.
+ *
+ * @note Steering positions represent commanded angles,
+ *       not measured wheel positions.
+ */
 class Driver : public rclcpp::Node {
 public:
+  /**
+   * @brief Initializes the vehicle driver.
+   *
+   * Configures GPIO outputs and the steering PWM channel,
+   * restores the steering center, and initializes ROS 2
+   * subscriptions, services and watchdog timer.
+   *
+   * @throws std::runtime_error If hardware initialization fails.
+   */
   Driver() : Node(config.NODE_NAME) {
     h_ = checkGpio(lgGpiochipOpen(config.GPIO_CHIP), "Open GPIO chip");
     for (int pin : {config.MOTOR_IN1_PIN, config.MOTOR_IN2_PIN, config.MOTOR_ENABLE_PIN})
@@ -79,6 +123,18 @@ public:
   }
 
 private:
+  /**
+   * @brief Sets the drive motor output.
+   *
+   * Controls the direction and PWM duty cycle of the motor.
+   *
+   * @param s Normalized drive command in the range [-1, 1].
+   *          Positive values indicate forward motion,
+   *          negative values indicate reverse motion,
+   *          and zero stops the motor.
+   *
+   * @note This controls motor output, not measured vehicle velocity.
+   */
   void setDrive(double s) {
     if (s == drive_) return;
     drive_ = s;
@@ -87,7 +143,17 @@ private:
     checkGpio(lgTxPwm(h_, config.MOTOR_ENABLE_PIN, config.DRIVE_PWM_FREQUENCY_HZ,
       std::abs(s) * config.DRIVE_PWM_MAX_DUTY_PERCENT, 0, 0), "Motor PWM");
   }
-
+  /**
+   * @brief Sets the commanded steering servo position.
+   *
+   * Converts the requested servo angle into a PWM pulse
+   * duration using the configured pulse-width range.
+   *
+   * @param deg Absolute servo target angle in degrees.
+   *
+   * @throws std::runtime_error If the PWM attribute
+   *         cannot be written.
+   */
   void setSteer(double deg) {
     if (deg == steer_) return;
     steer_ = deg;
@@ -96,7 +162,22 @@ private:
       config.STEER_PWM_MIN_US + deg / config.STEER_PWM_ANGLE_RANGE_DEG * pulse_range);
     pwm(channel_ + "duty_cycle", pulse_us * 1000);
   }
-
+  /**
+   * @brief Processes an incoming ROS 2 velocity command.
+   *
+   * Normalizes the longitudinal velocity command and converts
+   * the angular velocity command into a steering offset.
+   *
+   * Applies configured movement limits and adjusts the
+   * steering direction when reversing.
+   *
+   * @param m Incoming stamped velocity command.
+   *
+   * @note The watchdog timestamp is updated on reception.
+   * @note Angular velocity is mapped proportionally to
+   *       steering angle rather than through an Ackermann
+   *       kinematic model.
+   */
   void onCmd(const TwistStamped& m) {
     last_ = now();
     double v = m.twist.linear.x;
@@ -108,6 +189,14 @@ private:
     setSteer(center_.value() - std::clamp(deg, -config.MAX_TURN, config.MAX_TURN));
   }
 
+  /**
+   * @brief Stops the drive motor after a command timeout.
+   *
+   * Compares the current ROS time with the time of the most
+   * recently received movement command.
+   *
+   * @note The steering target is not reset.
+   */
   void watchdog() {
     if ((now() - last_).seconds() > config.WATCHDOG_TIMEOUT_SECONDS) setDrive(0);
   }
