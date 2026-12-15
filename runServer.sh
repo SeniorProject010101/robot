@@ -20,9 +20,9 @@ show_diagnostics() {
   done
 }
 
-"${compose[@]}" build ros
-if ! "${compose[@]}" up -d --no-build; then
-  echo 'Compose startup failed. Checking container state.' >&2
+# Keep image builds and container creation out of systemd's restart loop.
+if ! "${compose[@]}" start; then
+  echo 'Compose start failed. Check the existing ROS containers below.' >&2
   show_diagnostics
   exit 1
 fi
@@ -36,8 +36,6 @@ if ! "${compose[@]}" exec -T rosbridge python3 check_bridge.py; then
 fi
 
 echo 'Driver ready. Use the Pi address on your phone’s Wi-Fi network:'
+ip -o -4 addr show scope global | awk '$2 !~ /^(docker|br-|veth)/ {split($4,a,"/"); print $2, "ws://" a[1] ":9090"}' || true
 echo "Starting camera server..."
 exec python3 "$HOME/picamera2-examples/examples/mjpeg_server.py"
-
-ip -o -4 addr show scope global | awk '$2 !~ /^(docker|br-|veth)/ {split($4,a,"/"); print $2, "ws://" a[1] ":9090"}'
-echo 'Run ./stopServer.sh to stop.'
