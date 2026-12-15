@@ -1,5 +1,10 @@
 #pragma once
-
+/**
+ * @brief Central configuration for vehicle control.
+ *
+ * Contains ROS communication settings, hardware parameters,
+ * PWM configuration, movement limits and watchdog settings.
+ */
 struct Config {
   const char* NODE_NAME;
   const char* PWM_CHIP_PATH;
@@ -24,8 +29,8 @@ struct Config {
   int WATCHDOG_PERIOD_MS;
   double WATCHDOG_TIMEOUT_SECONDS;
 
-  double CENTER;
-  double MAX_TURN;
+  double CENTER; ///< Default steering center in degrees.
+  double MAX_TURN; ///< Maximum steering offset in degrees.
   double WHEELBASE;
   double MAX_SPEED;
   double REF_V;

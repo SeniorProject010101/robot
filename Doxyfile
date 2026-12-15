@@ -1,0 +1,46 @@
+
+PROJECT_NAME           = "Autonomous Robot - Core"
+PROJECT_BRIEF          = "ROS 2 Vehicle Control System"
+
+# Input
+INPUT                  = src README.md check_bridge.py
+RECURSIVE              = YES
+FILE_PATTERNS          = *.cpp *.c *.h *.hpp *.py *.md
+
+# Automatically extract documentation
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+
+# Use the existing README
+MARKDOWN_SUPPORT       = YES
+USE_MDFILE_AS_MAINPAGE  = README.md
+
+# Source navigation
+SOURCE_BROWSER         = YES
+REFERENCES_RELATION    = YES
+REFERENCED_BY_RELATION = YES
+
+# Output
+OUTPUT_DIRECTORY       = build/docs
+GENERATE_HTML          = YES
+GENERATE_XML           = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+
+# Automatically generated diagrams
+HAVE_DOT               = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+INCLUDE_GRAPH          = YES
+INCLUDED_BY_GRAPH      = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+DOT_IMAGE_FORMAT       = svg
+
+# Warnings
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_DOC_ERROR      = YES
